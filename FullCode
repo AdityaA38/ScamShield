@@ -1,0 +1,981 @@
+import SwiftUI
+
+@main
+struct ScamShieldApp: App {
+    @StateObject var dataStore = ScamDataStore()
+    @State private var showMainApp: Bool = false
+
+    var body: some Scene {
+        WindowGroup {
+            if showMainApp {
+                ContentView()
+                    .environmentObject(dataStore)
+                    .transition(.opacity)
+            } else {
+                TitleScreenView(showMainApp: $showMainApp)
+                    .transition(.opacity)
+            }
+        }
+    }
+}
+
+import SwiftUI
+
+struct ContentView: View {
+    var body: some View {
+        TabView {
+            ScenarioSelectionView()
+                .tabItem {
+                    Label("Play", systemImage: "gamecontroller.fill")
+                }
+
+            ScamLibraryView()
+                .tabItem {
+                    Label("Library", systemImage: "book.closed.fill")
+                }
+
+            DashboardView()
+                .tabItem {
+                    Label("Dashboard", systemImage: "chart.pie.fill")
+                }
+        }
+        .accentColor(.mint)
+        .preferredColorScheme(.dark)
+    }
+}
+
+struct ContentView_Previews: PreviewProvider {
+    static var previews: some View {
+        ContentView()
+            .environmentObject(ScamDataStore())
+    }
+}
+
+import Foundation
+import SwiftUI
+
+struct ScenarioChoice: Identifiable, Codable {
+    let id = UUID()
+    let text: String
+    let isCorrect: Bool
+    let feedback: String
+    let nextStepIndex: Int?
+    let outcome: String?
+}
+
+struct ScenarioStep: Identifiable, Codable {
+    let id = UUID()
+    let prompt: String
+    let choices: [ScenarioChoice]
+    let image: String?
+}
+
+struct ScamScenario: Identifiable, Codable {
+    let id = UUID()
+    let name: String
+    let category: String
+    let description: String
+    let icon: String
+    var steps: [ScenarioStep]
+}
+
+struct ScamInfo: Identifiable, Codable {
+    let id = UUID()
+    let title: String
+    let description: String
+    let tactics: [String]
+    let redFlags: [String]
+    let preventionTips: [String]
+    let whatToDo: String
+}
+
+class ScamDataStore: ObservableObject {
+    @Published var scenarios: [ScamScenario] = []
+    @Published var scamLibrary: [ScamInfo] = []
+    @Published var completedScenarios: [UUID: Bool] = [:]
+    @Published var scamIQ: Int = 0
+
+    init() {
+        loadInitialData()
+    }
+
+    private func loadInitialData() {
+        scenarios = [
+            ScamScenario(
+                name: "Suspicious Email",
+                category: "Phishing",
+                description: "An email from your 'bank' asks for urgent action.",
+                icon: "envelope.fill",
+                steps: [
+                    ScenarioStep(
+                        prompt: "You receive an email claiming to be from your bank, saying your account has been suspended due to unusual activity. It asks you to click a link to 'verify your account immediately'.",
+                        choices: [
+                            ScenarioChoice(text: "Click the link to verify.", isCorrect: false, feedback: "❌ Risky! Clicking suspicious links can lead to malware or phishing sites. Always go directly to the official website.", nextStepIndex: nil, outcome: "Fell for Scam!"),
+                            ScenarioChoice(text: "Check the sender's email address carefully.", isCorrect: true, feedback: "✅ Good move! Phishing emails often use slightly altered or generic sender addresses.", nextStepIndex: 1, outcome: nil),
+                            ScenarioChoice(text: "Call your bank using the number on their official website.", isCorrect: true, feedback: "✅ Excellent! Always verify urgent requests directly with the organization using official contact info.", nextStepIndex: nil, outcome: "Scam Avoided!"),
+                            ScenarioChoice(text: "Ignore the email.", isCorrect: true, feedback: "✅ Safe! If unsure, ignoring is often better than interacting with a potential scam.", nextStepIndex: nil, outcome: "Scam Avoided!")
+                        ],
+                        image: "mail.fill"
+                    ),
+                    ScenarioStep(
+                        prompt: "The sender's email address is 'support@mybank-security.com'. What do you do next?",
+                        choices: [
+                            ScenarioChoice(text: "It looks legitimate, click the link.", isCorrect: false, feedback: "❌ Risky! The domain 'mybank-security.com' is not your bank's official domain. Scammers use subtle changes.", nextStepIndex: nil, outcome: "Fell for Scam!"),
+                            ScenarioChoice(text: "Mark it as spam and delete it.", isCorrect: true, feedback: "✅ Correct! This is a clear phishing attempt. Marking as spam helps your email provider.", nextStepIndex: nil, outcome: "Scam Avoided!"),
+                            ScenarioChoice(text: "Forward it to your bank's fraud department.", isCorrect: true, feedback: "✅ Smart! Many organizations have a dedicated email for reporting suspicious messages.", nextStepIndex: nil, outcome: "Scam Detected!")
+                        ],
+                        image: "at"
+                    )
+                ]
+            ),
+            ScamScenario(
+                name: "Urgent Tech Support Call",
+                category: "Tech Support",
+                description: "A pop-up warns of a virus, then a 'technician' calls.",
+                icon: "laptopcomputer",
+                steps: [
+                    ScenarioStep(
+                        prompt: "You're browsing online when a pop-up appears, claiming your computer is infected with a severe virus and instructing you to call a 'Microsoft Certified Technician' immediately at a given number.",
+                        choices: [
+                            ScenarioChoice(text: "Call the number immediately, worried about the virus.", isCorrect: false, feedback: "❌ Risky! Legitimate tech support won't use alarming pop-ups to initiate contact. This is a common scam tactic.", nextStepIndex: nil, outcome: "Fell for Scam!"),
+                            ScenarioChoice(text: "Close the pop-up and run your own antivirus scan.", isCorrect: true, feedback: "✅ Good idea! Always rely on your installed security software and close suspicious pop-ups.", nextStepIndex: nil, outcome: "Scam Avoided!"),
+                            ScenarioChoice(text: "Search online for the official tech support number of your computer's brand.", isCorrect: true, feedback: "✅ Smart! If you suspect an issue, always find official contact information independently.", nextStepIndex: nil, outcome: "Scam Avoided!")
+                        ],
+                        image: "phone.fill"
+                    )
+                ]
+            ),
+            ScamScenario(
+                name: "Online Romance",
+                category: "Romance",
+                description: "A charming stranger asks for money for an emergency.",
+                icon: "heart.fill",
+                steps: [
+                    ScenarioStep(
+                        prompt: "You've been chatting with someone online for a few weeks. They seem perfect, but now they're asking for money for an urgent medical emergency for a family member, promising to pay you back soon.",
+                        choices: [
+                            ScenarioChoice(text: "Send them the money; they seem trustworthy.", isCorrect: false, feedback: "❌ Risky! Scammers often build emotional connections quickly before asking for money. Never send money to someone you haven't met in person.", nextStepIndex: nil, outcome: "Fell for Scam!"),
+                            ScenarioChoice(text: "Suggest a video call to verify their identity and the situation.", isCorrect: true, feedback: "✅ Good idea! Scammers often avoid video calls. This can expose them.", nextStepIndex: 1, outcome: nil),
+                            ScenarioChoice(text: "Decline politely and suggest other ways they can get help (e.g., local charities).", isCorrect: true, feedback: "✅ Smart! Maintain boundaries. If they insist on money from you, it's a red flag.", nextStepIndex: nil, outcome: "Scam Avoided!")
+                        ],
+                        image: "person.crop.circle.fill"
+                    ),
+                    ScenarioStep(
+                        prompt: "They refuse a video call, citing a broken camera or poor internet, and become more insistent about needing the money.",
+                        choices: [
+                            ScenarioChoice(text: "Send a small amount to help them out.", isCorrect: false, feedback: "❌ Risky! This is a classic tactic. Any amount sent encourages them to ask for more. Cut off contact.", nextStepIndex: nil, outcome: "Fell for Scam!"),
+                            ScenarioChoice(text: "Block them and report their profile to the platform.", isCorrect: true, feedback: "✅ Correct! This behavior is a major red flag for a romance scam. Protect yourself by cutting off communication.", nextStepIndex: nil, outcome: "Scam Avoided!")
+                        ],
+                        image: "video.slash.fill"
+                    )
+                ]
+            ),
+            ScamScenario(
+                name: "Fake Package Delivery",
+                category: "Delivery",
+                description: "An SMS about a missed package asks you to click a link to reschedule.",
+                icon: "box.truck.fill",
+                steps: [
+                    ScenarioStep(
+                        prompt: "You receive an SMS saying 'Your package delivery was missed. Please update your delivery preferences at [tinyurl.com/fakepackage]'. You weren't expecting a package.",
+                        choices: [
+                            ScenarioChoice(text: "Click the link to see what package it is.", isCorrect: false, feedback: "❌ Risky! Unsolicited messages with suspicious links are often phishing attempts. Never click unknown links.", nextStepIndex: nil, outcome: "Fell for Scam!"),
+                            ScenarioChoice(text: "Check your actual delivery tracking apps or email.", isCorrect: true, feedback: "✅ Smart! Always verify unexpected delivery notifications through official channels, not suspicious links.", nextStepIndex: 1, outcome: nil),
+                            ScenarioChoice(text: "Delete the message and block the sender.", isCorrect: true, feedback: "✅ Safe! If you're not expecting anything, it's best to treat it as spam.", nextStepIndex: nil, outcome: "Scam Avoided!")
+                        ],
+                        image: "text.bubble.fill"
+                    ),
+                    ScenarioStep(
+                        prompt: "You check your tracking apps and there's no record of a missed delivery. The SMS sender number is a generic mobile number.",
+                        choices: [
+                            ScenarioChoice(text: "It's probably a mistake, ignore it.", isCorrect: true, feedback: "✅ Correct! Confirming no legitimate delivery and seeing a generic number are strong indicators of a scam. Ignoring is safe.", nextStepIndex: nil, outcome: "Scam Avoided!"),
+                            ScenarioChoice(text: "Reply to the SMS asking for more details.", isCorrect: false, feedback: "❌ Risky! Interacting with scammers can confirm your number is active and lead to more unwanted messages.", nextStepIndex: nil, outcome: "Fell for Scam!")
+                        ],
+                        image: "checkmark.shield.fill"
+                    )
+                ]
+            ),
+            ScamScenario(
+                name: "Grandparent Scam",
+                category: "Impersonation",
+                description: "You get an urgent call from someone claiming to be your grandchild in trouble.",
+                icon: "person.2.fill",
+                steps: [
+                    ScenarioStep(
+                        prompt: "You receive a frantic call from an unknown number. The caller says, 'Grandma/Grandpa, it's me! I'm in trouble, I need money for bail/hospital, and I can't talk long!'",
+                        choices: [
+                            ScenarioChoice(text: "Send the money immediately, your grandchild needs help!", isCorrect: false, feedback: "❌ Risky! Scammers prey on emotions. Always verify the story before sending money, especially to an unknown account.", nextStepIndex: nil, outcome: "Fell for Scam!"),
+                            ScenarioChoice(text: "Ask a personal question only your real grandchild would know.", isCorrect: true, feedback: "✅ Smart! This can expose an impersonator who doesn't have personal details.", nextStepIndex: 1, outcome: nil),
+                            ScenarioChoice(text: "Call your grandchild back on their known phone number.", isCorrect: true, feedback: "✅ Excellent! Always verify by calling the person directly on a number you know is theirs.", nextStepIndex: nil, outcome: "Scam Avoided!")
+                        ],
+                        image: "phone.arrow.up.right.fill"
+                    ),
+                    ScenarioStep(
+                        prompt: "The caller hesitates or gives a vague answer to your personal question, then insists you can't tell anyone and need to send money via gift cards.",
+                        choices: [
+                            ScenarioChoice(text: "Buy the gift cards and send them the codes.", isCorrect: false, feedback: "❌ Risky! Gift cards are a common payment method for scammers because they are untraceable. This confirms it's a scam.", nextStepIndex: nil, outcome: "Fell for Scam!"),
+                            ScenarioChoice(text: "Hang up, block the number, and call other family members to warn them.", isCorrect: true, feedback: "✅ Correct! This is a clear sign of a grandparent scam. Protect yourself and others.", nextStepIndex: nil, outcome: "Scam Avoided!")
+                        ],
+                        image: "giftcard.fill"
+                    )
+                ]
+            )
+        ]
+
+        scamLibrary = [
+            ScamInfo(
+                title: "Phishing Scams",
+                description: "Phishing is a type of social engineering where an attacker sends a fraudulent (e.g., spoofed, fake, or otherwise deceptive) message designed to trick a person into revealing sensitive information to the attacker or to deploy malicious software on the victim's infrastructure like ransomware.",
+                tactics: [
+                    "Spoofed sender addresses",
+                    "Urgent or threatening language",
+                    "Links to fake login pages",
+                    "Requests for personal information (passwords, bank details)",
+                    "Attachments containing malware"
+                ],
+                redFlags: [
+                    "Generic greetings (e.g., 'Dear Customer')",
+                    "Spelling or grammatical errors",
+                    "Suspicious sender email addresses (e.g., @outlook.com instead of @bank.com)",
+                    "Links that don't match the stated destination",
+                    "Requests for information your bank/service already has",
+                    "Threats of account suspension or legal action"
+                ],
+                preventionTips: [
+                    "Always check the sender's email address carefully.",
+                    "Hover over links to see the true URL before clicking.",
+                    "Never click suspicious links or open unknown attachments.",
+                    "Go directly to official websites by typing the URL yourself.",
+                    "Use strong, unique passwords and enable two-factor authentication (2FA).",
+                    "Be wary of urgent or emotional language."
+                ],
+                whatToDo: "If you receive a suspicious email, do not click any links or open attachments. Mark it as spam/junk and delete it. Report it to the organization it's impersonating if they have a fraud reporting email. If you clicked a link or provided information, change your passwords immediately and monitor your accounts for suspicious activity. Report to authorities like the FTC."
+            ),
+            ScamInfo(
+                title: "Tech Support Scams",
+                description: "Tech support scams are a type of fraud where scammers pretend to offer technical support to fix a non-existent computer problem, often to gain remote access to your device or steal your money.",
+                tactics: [
+                    "Pop-up warnings on your computer screen claiming a virus infection.",
+                    "Unsolicited phone calls from 'Microsoft' or 'Apple' support.",
+                    "Demanding remote access to your computer.",
+                    "Pressuring you to buy unnecessary software or services.",
+                    "Asking for payment via gift cards, wire transfers, or cryptocurrency."
+                ],
+                redFlags: [
+                    "Unsolicited contact (they called you, or a pop-up appeared).",
+                    "Claims of severe computer issues you didn't notice.",
+                    "Requests for remote access to your computer.",
+                    "Demands for immediate payment, especially non-traceable methods.",
+                    "Aggressive or threatening language."
+                ],
+                preventionTips: [
+                    "Legitimate tech companies will not cold-call you about computer problems.",
+                    "Never give remote access to your computer to unsolicited callers.",
+                    "Do not call numbers from pop-up warnings; close them instead.",
+                    "Use reputable antivirus software and keep it updated.",
+                    "If you suspect an issue, contact the company directly using official contact information.",
+                    "Never pay for tech support with gift cards or wire transfers."
+                ],
+                whatToDo: "If you've been targeted, hang up the phone or close the pop-up. If you gave remote access, disconnect your internet, change all your passwords on another device, and run a full antivirus scan. Report the scam to the FTC and your local law enforcement."
+            ),
+            ScamInfo(
+                title: "Romance Scams",
+                description: "Romance scams occur when a criminal adopts a fake online identity to gain a victim’s affection and trust. The scammer then uses the illusion of a romantic or close relationship to manipulate and/or steal from the victim.",
+                tactics: [
+                    "Creating fake online profiles (dating sites, social media).",
+                    "Building intense emotional connections quickly.",
+                    "Professing love or deep affection very early.",
+                    "Claiming to be overseas for work, military service, or travel, preventing in-person meetings.",
+                    "Asking for money for emergencies (medical bills, travel, business investments, customs fees).",
+                    "Refusing video calls or in-person meetings."
+                ],
+                redFlags: [
+                    "Moving quickly from dating app to private messaging.",
+                    "Overly flattering or intense declarations of love early on.",
+                    "Stories that are too good to be true or overly dramatic.",
+                    "Reluctance to meet in person or do video calls.",
+                    "Asking for money, gift cards, or financial help for any reason.",
+                    "Poor grammar or spelling despite claiming to be educated.",
+                    "Claiming to be in the military or working abroad in a high-paying job."
+                ],
+                preventionTips: [
+                    "Be skeptical of profiles that seem too perfect.",
+                    "Do not send money to anyone you haven't met in person.",
+                    "Verify their identity through video calls or by checking their story.",
+                    "Be wary of sob stories or urgent financial requests.",
+                    "Research their name, photos, and background online.",
+                    "Trust your instincts; if something feels off, it probably is."
+                ],
+                whatToDo: "If you suspect a romance scam, stop all communication immediately. Block the scammer on all platforms. Report their profile to the dating site or social media platform. If you sent money, contact your bank or credit card company immediately. Report the scam to the FTC or FBI (IC3)."
+            ),
+            ScamInfo(
+                title: "Package Delivery Scams",
+                description: "Scammers send fake delivery notifications (SMS/email) to trick you into clicking malicious links or providing personal information.",
+                tactics: [
+                    "SMS or email notifications about missed deliveries.",
+                    "Links to fake websites that mimic legitimate delivery services.",
+                    "Requests for personal information (address, payment details) to reschedule.",
+                    "Claims of small fees required for redelivery."
+                ],
+                redFlags: [
+                    "Unexpected delivery notifications for packages you didn't order.",
+                    "Generic sender names or suspicious email addresses/phone numbers.",
+                    "Links that don't match the official carrier's website.",
+                    "Requests for personal or financial information via the link.",
+                    "Typos or grammatical errors in the message."
+                ],
+                preventionTips: [
+                    "Verify delivery notifications directly with the carrier's official website or app.",
+                    "Never click links in suspicious delivery messages.",
+                    "Be wary of unexpected messages, especially if you haven't ordered anything.",
+                    "If unsure, contact the carrier using their official customer service number.",
+                    "Do not pay unexpected 'redelivery' fees."
+                ],
+                whatToDo: "Delete the message. If you clicked a link or provided information, monitor your bank accounts and credit reports for suspicious activity. Report the scam to the FTC."
+            ),
+            ScamInfo(
+                title: "Grandparent Scams",
+                description: "Scammers impersonate a grandchild in distress, typically asking for urgent money for an emergency (bail, medical bills, travel).",
+                tactics: [
+                    "Calling from an unknown number, claiming their phone is broken.",
+                    "Pleading for secrecy ('Don't tell Mom and Dad').",
+                    "Creating urgent, emotional stories (arrest, accident, medical emergency).",
+                    "Demanding payment via untraceable methods like gift cards or wire transfers."
+                ],
+                redFlags: [
+                    "Caller claims to be a grandchild but sounds different or has a poor connection.",
+                    "Urgent requests for money for an emergency.",
+                    "Insistence on secrecy or not telling other family members.",
+                    "Requests for untraceable payment methods (gift cards, wire transfers).",
+                    "Refusal to answer personal questions only the real grandchild would know."
+                ],
+                preventionTips: [
+                    "Always verify the caller's identity by asking personal questions only your grandchild would know.",
+                    "Call your grandchild directly on their known phone number to confirm.",
+                    "Never send money via gift cards or wire transfers to someone claiming to be a family member in distress.",
+                    "Discuss potential scams with your family, especially elderly relatives.",
+                    "If you can't reach your grandchild, contact other family members to verify the story."
+                ],
+                whatToDo: "Hang up immediately. Call your grandchild or another family member to confirm the story. Report the scam to your local police department and the FTC."
+            )
+        ]
+    }
+
+    func updateScamIQ(isCorrect: Bool) {
+        if isCorrect {
+            scamIQ += 10
+        } else {
+            scamIQ = max(0, scamIQ - 5)
+        }
+    }
+
+    func markScenarioCompleted(id: UUID, success: Bool) {
+        completedScenarios[id] = success
+    }
+
+    var successfulScenariosCount: Int {
+        completedScenarios.values.filter { $0 }.count
+    }
+
+    var totalScenariosCount: Int {
+        scenarios.count
+    }
+
+    func didSuccessfullyAvoidScam(category: String) -> Bool {
+        for (scenarioId, success) in completedScenarios {
+            if success, let scenario = scenarios.first(where: { $0.id == scenarioId && $0.category == category }) {
+                return true
+            }
+        }
+        return false
+    }
+}
+
+import SwiftUI
+
+struct ScenarioSelectionView: View {
+    @EnvironmentObject var dataStore: ScamDataStore
+
+    let columns = [
+        GridItem(.adaptive(minimum: 150))
+    ]
+
+    var body: some View {
+        NavigationView {
+            ScrollView {
+                LazyVGrid(columns: columns, spacing: 20) {
+                    ForEach(dataStore.scenarios) { scenario in
+                        NavigationLink(destination: ScenarioPlaythroughView(scenario: scenario)) {
+                            ScenarioCard(scenario: scenario)
+                        }
+                    }
+                }
+                .padding()
+            }
+            .navigationTitle("Choose Your Challenge 🕵️‍♀️")
+            .background(Color.black.ignoresSafeArea())
+        }
+    }
+}
+
+struct ScenarioCard: View {
+    let scenario: ScamScenario
+
+    var body: some View {
+        VStack(alignment: .leading) {
+            Image(systemName: scenario.icon)
+                .font(.largeTitle)
+                .foregroundColor(.mint)
+                .padding(.bottom, 5)
+
+            Text(scenario.name)
+                .font(.headline)
+                .foregroundColor(.white)
+
+            Text(scenario.category)
+                .font(.subheadline)
+                .foregroundColor(.gray)
+
+            Text(scenario.description)
+                .font(.caption)
+                .foregroundColor(.gray)
+                .lineLimit(2)
+        }
+        .padding()
+        .frame(maxWidth: .infinity, minHeight: 150)
+        .background(Color.init(red: 0.15, green: 0.15, blue: 0.15))
+        .cornerRadius(15)
+        .shadow(color: Color.black.opacity(0.5), radius: 5, x: 0, y: 5)
+        .overlay(
+            EmptyView()
+        )
+    }
+}
+
+struct ScenarioSelectionView_Previews: PreviewProvider {
+    static var previews: some View {
+        ScenarioSelectionView()
+            .environmentObject(ScamDataStore())
+    }
+}
+
+import SwiftUI
+
+struct ScenarioPlaythroughView: View {
+    @EnvironmentObject var dataStore: ScamDataStore
+    @Environment(\.dismiss) var dismiss
+
+    let scenario: ScamScenario
+
+    @State private var currentStepIndex: Int = 0
+    @State private var showFeedback: Bool = false
+    @State private var feedbackMessage: String = ""
+    @State private var isCorrectChoice: Bool = false
+    @State private var scenarioOutcome: String? = nil
+
+    var currentStep: ScenarioStep {
+        scenario.steps[currentStepIndex]
+    }
+
+    var body: some View {
+        VStack(spacing: 20) {
+            ProgressView(value: Double(currentStepIndex + 1), total: Double(scenario.steps.count))
+                .progressViewStyle(LinearProgressViewStyle(tint: .mint))
+                .padding(.horizontal)
+                .animation(.easeInOut, value: currentStepIndex)
+
+            if let imageName = currentStep.image {
+                Image(systemName: imageName)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(height: 100)
+                    .foregroundColor(.gray)
+                    .padding(.bottom)
+            }
+
+            Text(currentStep.prompt)
+                .font(.title2)
+                .fontWeight(.medium)
+                .multilineTextAlignment(.center)
+                .padding()
+                .background(Color.init(red: 0.15, green: 0.15, blue: 0.15))
+                .foregroundColor(.white)
+                .cornerRadius(15)
+                .shadow(color: Color.black.opacity(0.5), radius: 3, x: 0, y: 3)
+                .padding(.horizontal)
+
+            VStack(spacing: 15) {
+                ForEach(currentStep.choices) { choice in
+                    Button(action: {
+                        handleChoice(choice)
+                    }) {
+                        Text(choice.text)
+                            .font(.body)
+                            .fontWeight(.semibold)
+                            .padding()
+                            .frame(maxWidth: .infinity)
+                            .background(Color.mint.opacity(0.9))
+                            .foregroundColor(.black)
+                            .cornerRadius(10)
+                            .shadow(color: Color.mint.opacity(0.5), radius: 5, x: 0, y: 5)
+                    }
+                }
+            }
+            .padding(.horizontal)
+
+            Spacer()
+
+            .sheet(isPresented: $showFeedback) {
+                FeedbackModal(
+                    feedbackMessage: feedbackMessage,
+                    isCorrect: isCorrectChoice,
+                    outcome: scenarioOutcome,
+                    onDismiss: {
+                        showFeedback = false
+                        if scenarioOutcome != nil {
+                            dataStore.markScenarioCompleted(id: scenario.id, success: isCorrectChoice)
+                            dismiss()
+                        } else {
+                            currentStepIndex += 1
+                        }
+                    }
+                )
+                .presentationDetents([.medium])
+            }
+        }
+        .navigationTitle(scenario.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .background(Color.black.ignoresSafeArea())
+    }
+
+    private func handleChoice(_ choice: ScenarioChoice) {
+        dataStore.updateScamIQ(isCorrect: choice.isCorrect)
+
+        feedbackMessage = choice.feedback
+        isCorrectChoice = choice.isCorrect
+
+        if let outcome = choice.outcome {
+            scenarioOutcome = outcome
+        } else if choice.nextStepIndex == nil || choice.nextStepIndex! >= scenario.steps.count {
+            scenarioOutcome = isCorrectChoice ? "Scam Avoided!" : "Fell for Scam!"
+        } else {
+            scenarioOutcome = nil
+        }
+
+        showFeedback = true
+    }
+}
+
+struct FeedbackModal: View {
+    let feedbackMessage: String
+    let isCorrect: Bool
+    let outcome: String?
+    let onDismiss: () -> Void
+
+    var body: some View {
+        VStack(spacing: 20) {
+            Image(systemName: isCorrect ? "checkmark.circle.fill" : "xmark.circle.fill")
+                .font(.system(size: 60))
+                .foregroundColor(isCorrect ? .green : .red)
+                .padding(.bottom, 10)
+
+            if let outcome = outcome {
+                Text(outcome)
+                    .font(.title)
+                    .fontWeight(.bold)
+                    .foregroundColor(isCorrect ? .green : .red)
+            }
+
+            Text(feedbackMessage)
+                .font(.body)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal)
+                .foregroundColor(.white)
+
+            Button(action: {
+                onDismiss()
+            }) {
+                Text(outcome != nil ? "Continue" : "Next")
+                    .font(.headline)
+                    .padding(.vertical, 12)
+                    .padding(.horizontal, 30)
+                    .background(isCorrect ? Color.green : Color.red)
+                    .foregroundColor(.white)
+                    .cornerRadius(10)
+            }
+        }
+        .padding()
+        .background(Color.init(red: 0.1, green: 0.1, blue: 0.1))
+        .cornerRadius(20)
+        .shadow(radius: 10)
+    }
+}
+
+struct ScenarioPlaythroughView_Previews: PreviewProvider {
+    static var previews: some View {
+        let dummyScenario = ScamScenario(
+            name: "Dummy Scam",
+            category: "Test",
+            description: "A test scenario for preview.",
+            icon: "questionmark.circle.fill",
+            steps: [
+                ScenarioStep(
+                    prompt: "This is a test prompt. What do you do?",
+                    choices: [
+                        ScenarioChoice(text: "Correct Choice", isCorrect: true, feedback: "You chose wisely!", nextStepIndex: 1, outcome: nil),
+                        ScenarioChoice(text: "Incorrect Choice", isCorrect: false, feedback: "That was a trap!", nextStepIndex: nil, outcome: "Fell for Scam!")
+                    ],
+                    image: "questionmark.circle"
+                ),
+                ScenarioStep(
+                    prompt: "You made it to the next step! Good job.",
+                    choices: [
+                        ScenarioChoice(text: "End Scenario", isCorrect: true, feedback: "Scenario complete!", nextStepIndex: nil, outcome: "Scam Avoided!")
+                    ],
+                    image: "hand.thumbsup.fill"
+                )
+            ]
+        )
+        NavigationView {
+            ScenarioPlaythroughView(scenario: dummyScenario)
+                .environmentObject(ScamDataStore())
+        }
+    }
+}
+
+import SwiftUI
+
+struct ScamLibraryView: View {
+    @EnvironmentObject var dataStore: ScamDataStore
+    @State private var searchText: String = ""
+
+    var filteredScams: [ScamInfo] {
+        if searchText.isEmpty {
+            return dataStore.scamLibrary
+        } else {
+            return dataStore.scamLibrary.filter { scam in
+                scam.title.localizedCaseInsensitiveContains(searchText) ||
+                scam.description.localizedCaseInsensitiveContains(searchText)
+            }
+        }
+    }
+
+    var body: some View {
+        NavigationView {
+            List {
+                TextField("Search scams...", text: $searchText)
+                    .padding(8)
+                    .background(Color.init(red: 0.2, green: 0.2, blue: 0.2))
+                    .foregroundColor(.white)
+                    .cornerRadius(8)
+                    .padding(.horizontal, 5)
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.black)
+
+                ForEach(filteredScams) { scam in
+                    NavigationLink(destination: ScamDetailView(scam: scam)) {
+                        VStack(alignment: .leading) {
+                            Text(scam.title)
+                                .font(.headline)
+                                .foregroundColor(.mint)
+                            Text(scam.description)
+                                .font(.subheadline)
+                                .foregroundColor(.gray)
+                                .lineLimit(2)
+                        }
+                        .padding(.vertical, 5)
+                    }
+                    .listRowBackground(Color.init(red: 0.15, green: 0.15, blue: 0.15))
+                }
+            }
+            .listStyle(.plain)
+            .navigationTitle("Scam Library 📚")
+            .background(Color.black.ignoresSafeArea())
+        }
+    }
+}
+
+struct ScamLibraryView_Previews: PreviewProvider {
+    static var previews: some View {
+        ScamLibraryView()
+            .environmentObject(ScamDataStore())
+    }
+}
+
+import SwiftUI
+
+struct ScamDetailView: View {
+    let scam: ScamInfo
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                Text(scam.title)
+                    .font(.largeTitle)
+                    .fontWeight(.bold)
+                    .foregroundColor(.mint)
+
+                Text(scam.description)
+                    .font(.body)
+                    .foregroundColor(.white)
+                    .padding(.bottom, 10)
+
+                SectionView(title: "Common Tactics", items: scam.tactics, icon: "lightbulb.fill", iconColor: .orange)
+
+                SectionView(title: "Red Flags", items: scam.redFlags, icon: "flag.fill", iconColor: .red)
+
+                SectionView(title: "Prevention Tips", items: scam.preventionTips, icon: "shield.lefthalf.fill", iconColor: .green)
+
+                VStack(alignment: .leading, spacing: 10) {
+                    Label("What to Do If...", systemImage: "exclamationmark.triangle.fill")
+                        .font(.title3)
+                        .fontWeight(.semibold)
+                        .foregroundColor(.yellow)
+
+                    Text(scam.whatToDo)
+                        .font(.body)
+                        .foregroundColor(.white)
+                }
+                .padding(.top, 10)
+            }
+            .padding()
+        }
+        .navigationTitle(scam.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .background(Color.black.ignoresSafeArea())
+    }
+}
+
+struct SectionView: View {
+    let title: String
+    let items: [String]
+    let icon: String
+    var iconColor: Color = .mint
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label(title, systemImage: icon)
+                .font(.title3)
+                .fontWeight(.semibold)
+                .foregroundColor(iconColor)
+
+            ForEach(items, id: \.self) { item in
+                HStack(alignment: .top) {
+                    Image(systemName: "circle.fill")
+                        .font(.system(size: 8))
+                        .foregroundColor(.gray)
+                        .padding(.top, 5)
+                    Text(item)
+                        .font(.body)
+                        .foregroundColor(.white)
+                }
+            }
+        }
+    }
+}
+
+struct ScamDetailView_Previews: PreviewProvider {
+    static var previews: some View {
+        let dummyScam = ScamInfo(
+            title: "Preview Scam",
+            description: "This is a description for the preview scam, explaining its general nature.",
+            tactics: ["Fake websites", "Urgent calls", "Emotional manipulation"],
+            redFlags: ["Too good to be true", "Requests for gift cards", "Bad grammar"],
+            preventionTips: ["Verify sources", "Use 2FA", "Educate yourself"],
+            whatToDo: "If you encounter this, report it to the authorities and inform your bank immediately."
+        )
+        NavigationView {
+            ScamDetailView(scam: dummyScam)
+        }
+    }
+}
+
+import SwiftUI
+
+struct DashboardView: View {
+    @EnvironmentObject var dataStore: ScamDataStore
+
+    var body: some View {
+        NavigationView {
+            ScrollView {
+                VStack(spacing: 30) {
+                    VStack(spacing: 10) {
+                        Text("Your Scam IQ")
+                            .font(.largeTitle)
+                            .fontWeight(.bold)
+                            .foregroundColor(.mint)
+
+                        Text("\(dataStore.scamIQ)")
+                            .font(.system(size: 80, weight: .heavy, design: .rounded))
+                            .foregroundColor(.green)
+                            .shadow(color: .green.opacity(0.5), radius: 5, x: 0, y: 5)
+                    }
+                    .padding()
+                    .frame(maxWidth: .infinity)
+                    .background(Color.init(red: 0.15, green: 0.15, blue: 0.15))
+                    .cornerRadius(20)
+                    .shadow(color: Color.black.opacity(0.5), radius: 8, x: 0, y: 8)
+                    .padding(.horizontal)
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Scenario Progress")
+                            .font(.title2)
+                            .fontWeight(.semibold)
+                            .foregroundColor(.white)
+                        
+                        ProgressView(value: Double(dataStore.successfulScenariosCount), total: Double(dataStore.totalScenariosCount)) {
+                            Text("Scenarios Completed: \(dataStore.successfulScenariosCount) / \(dataStore.totalScenariosCount)")
+                                .font(.headline)
+                                .foregroundColor(.gray)
+                        }
+                        .progressViewStyle(LinearProgressViewStyle(tint: .purple))
+                        .scaleEffect(x: 1, y: 2)
+                    }
+                    .padding()
+                    .frame(maxWidth: .infinity)
+                    .background(Color.init(red: 0.15, green: 0.15, blue: 0.15))
+                    .cornerRadius(15)
+                    .shadow(color: Color.black.opacity(0.5), radius: 5, x: 0, y: 5)
+                    .padding(.horizontal)
+
+                    VStack(alignment: .leading, spacing: 15) {
+                        Text("Achievement Badges")
+                            .font(.title2)
+                            .fontWeight(.semibold)
+                            .foregroundColor(.white)
+
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 100), spacing: 15)], spacing: 15) {
+                            BadgeView(icon: "star.fill", title: "First Step", description: "Complete your first scenario.", unlocked: dataStore.successfulScenariosCount >= 1)
+                            
+                            BadgeView(icon: "envelope.badge.fill", title: "Phishing Pro", description: "Successfully avoid a phishing scam.", unlocked: dataStore.didSuccessfullyAvoidScam(category: "Phishing"))
+                            
+                            BadgeView(icon: "laptopcomputer.and.arrow.down", title: "Tech Savvy", description: "Successfully avoid a tech support scam.", unlocked: dataStore.didSuccessfullyAvoidScam(category: "Tech Support"))
+                            
+                            BadgeView(icon: "heart.slash.fill", title: "Romance Resistor", description: "Successfully avoid a romance scam.", unlocked: dataStore.didSuccessfullyAvoidScam(category: "Romance"))
+
+                            BadgeView(icon: "box.truck.badge.clock.fill", title: "Delivery Defender", description: "Successfully avoid a delivery scam.", unlocked: dataStore.didSuccessfullyAvoidScam(category: "Delivery"))
+
+                            BadgeView(icon: "person.bust.fill", title: "Impersonation Interceptor", description: "Successfully avoid an impersonation scam.", unlocked: dataStore.didSuccessfullyAvoidScam(category: "Impersonation"))
+                            
+                            BadgeView(icon: "brain.head.profile", title: "Scam IQ 50", description: "Reach a Scam IQ of 50.", unlocked: dataStore.scamIQ >= 50)
+
+                            BadgeView(icon: "crown.fill", title: "Master Detective", description: "Reach a Scam IQ of 100.", unlocked: dataStore.scamIQ >= 100)
+                        }
+                        .padding(.horizontal)
+                    }
+                    .padding()
+                    .frame(maxWidth: .infinity)
+                    .background(Color.init(red: 0.15, green: 0.15, blue: 0.15))
+                    .cornerRadius(15)
+                    .shadow(color: Color.black.opacity(0.5), radius: 5, x: 0, y: 5)
+                    .padding(.horizontal)
+                }
+                .padding(.vertical)
+            }
+            .navigationTitle("Dashboard 📊")
+            .background(Color.black.ignoresSafeArea())
+        }
+    }
+}
+
+struct BadgeView: View {
+    let icon: String
+    let title: String
+    let description: String
+    let unlocked: Bool
+
+    var body: some View {
+        VStack {
+            Image(systemName: icon)
+                .font(.system(size: 40))
+                .foregroundColor(unlocked ? .yellow : .gray)
+                .opacity(unlocked ? 1.0 : 0.5)
+                .shadow(color: unlocked ? .yellow.opacity(0.7) : .clear, radius: 5, x: 0, y: 3)
+
+            Text(title)
+                .font(.headline)
+                .foregroundColor(.white)
+
+            Text(description)
+                .font(.caption)
+                .multilineTextAlignment(.center)
+                .foregroundColor(.gray)
+        }
+        .padding(10)
+        .frame(width: 120, height: 150)
+        .background(unlocked ? Color.yellow.opacity(0.1) : Color.gray.opacity(0.1))
+        .cornerRadius(10)
+        .overlay(
+            RoundedRectangle(cornerRadius: 10)
+                .stroke(unlocked ? Color.yellow : Color.gray.opacity(0.3), lineWidth: 2)
+        )
+    }
+}
+
+struct DashboardView_Previews: PreviewProvider {
+    static var previews: some View {
+        DashboardView()
+            .environmentObject(ScamDataStore())
+    }
+}
+
+import SwiftUI
+
+struct TitleScreenView: View {
+    @Binding var showMainApp: Bool
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+
+            VStack(spacing: 30) {
+                Spacer()
+
+                Image(systemName: "shield.checkerboard")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 150, height: 150)
+                    .foregroundColor(.mint)
+                    .shadow(color: .mint.opacity(0.6), radius: 15, x: 0, y: 0)
+
+                Text("ScamShield")
+                    .font(.system(size: 55, weight: .heavy, design: .rounded))
+                    .foregroundColor(.white)
+                    .shadow(color: .gray.opacity(0.3), radius: 5, x: 0, y: 5)
+
+                Text("Your Deception Detective")
+                    .font(.title2)
+                    .fontWeight(.medium)
+                    .foregroundColor(.gray)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal)
+
+                Spacer()
+
+                Button(action: {
+                    withAnimation {
+                        showMainApp = true
+                    }
+                }) {
+                    Text("Start Your Training")
+                        .font(.headline)
+                        .padding(.vertical, 15)
+                        .padding(.horizontal, 40)
+                        .background(
+                            LinearGradient(gradient: Gradient(colors: [.mint, Color.mint.opacity(0.7)]), startPoint: .leading, endPoint: .trailing)
+                        )
+                        .foregroundColor(.black)
+                        .cornerRadius(30)
+                        .shadow(color: .mint.opacity(0.7), radius: 10, x: 0, y: 5)
+                }
+                .padding(.bottom, 50)
+            }
+        }
+    }
+}
+
+struct TitleScreenView_Previews: PreviewProvider {
+    static var previews: some View {
+        TitleScreenView(showMainApp: .constant(false))
+    }
+}
